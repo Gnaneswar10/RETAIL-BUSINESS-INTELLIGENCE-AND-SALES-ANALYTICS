@@ -1,5 +1,5 @@
-"""Generate the Power BI project (PBIP): an import-mode star schema (model.bim), DAX measures and a
-4-page report (report.json). Open dashboards/powerbi/RetailSalesAnalytics.pbip in Power BI Desktop and
+"""Generate the Power BI project (PBIP): an import-mode star schema (model.bim), DAX measures, a custom theme,
+a background image and a 4-page PBIR report with page navigation. Open dashboards/powerbi/RetailSalesAnalytics.pbip in Power BI Desktop and
 click Refresh to load data/processed/powerbi/*.csv.
 """
 import json
@@ -59,12 +59,31 @@ MEASURES = [
     ("Guest Sales Share",
      'DIVIDE ( CALCULATE ( [Net Sales], fact_sales[customer_key] = "GUEST" ), [Net Sales] )', PCT, "Customers"),
     ("Registered Net Sales", 'CALCULATE ( [Net Sales], KEEPFILTERS ( dim_customer[customer_key] <> "GUEST" ) )', GBP, "Customers"),
+    ("Customers at Stage",
+     'VAR n = SELECTEDVALUE ( loyalty_stage[min_orders] ) RETURN COUNTROWS ( FILTER ( VALUES ( fact_sales[customer_key] ), '
+     'fact_sales[customer_key] <> "GUEST" && [Orders] >= n ) )', "#,0", "Customers"),
+    ("Selected Metric",
+     'SWITCH ( SELECTEDVALUE ( metric[metric], "Sales" ), "Sales", [Net Sales], "Orders", [Orders], '
+     '"Units", [Units Sold], "Customers", [Customers] )', "#,0", "Interactive"),
+    ("Selected Metric Title", 'SWITCH ( SELECTEDVALUE ( metric[metric], "Sales" ), "Sales", "Net sales", "Units", "Units sold", '
+     'SELECTEDVALUE ( metric[metric] ) ) & " by month and year"', "", "Interactive"),
     ("Products Sold", f"CALCULATE ( DISTINCTCOUNT ( fact_sales[stock_code] ), {SALE} )", "#,0", "Products"),
     ("Product Rank", "IF ( HASONEVALUE ( dim_product[product_name] ), RANKX ( ALLSELECTED ( dim_product[product_name] ), [Net Sales] ) )",
      "0", "Products"),
     ("Units Written Off",
      'CALCULATE ( -SUM ( fact_sales[quantity] ), fact_sales[line_type] = "stock_adjustment", fact_sales[is_bulk_outlier] = FALSE () )',
      "#,0", "Inventory"),
+]
+
+
+# disconnected helper tables: a metric switcher and customer-loyalty funnel stages
+CALC_TABLES = [
+    ("metric", [("metric", "string"), ("metric_no", "int64")],
+     'DATATABLE ( "metric", STRING, "metric_no", INTEGER, { { "Sales", 1 }, { "Orders", 2 }, { "Units", 3 }, { "Customers", 4 } } )',
+     "metric_no"),
+    ("loyalty_stage", [("stage", "string"), ("min_orders", "int64")],
+     'DATATABLE ( "stage", STRING, "min_orders", INTEGER, { { "1+ orders", 1 }, { "2+ orders", 2 }, { "5+ orders", 5 }, '
+     '{ "10+ orders", 10 }, { "25+ orders", 25 } } )', "min_orders"),
 ]
 
 
@@ -106,6 +125,12 @@ def model() -> dict:
             tbl["measures"] = [{"name": n, "expression": e, "formatString": f, "displayFolder": folder}
                                for n, e, f, folder in MEASURES]
         tables.append(tbl)
+    for name, cols, expr, sort in CALC_TABLES:
+        tcols = [{"name": c, "dataType": d, "type": "calculatedTableColumn", "isNameInferred": True,
+                  "isDataTypeInferred": True, "sourceColumn": f"[{c}]", "summarizeBy": "none"} for c, d in cols]
+        tcols[0]["sortByColumn"] = sort
+        tables.append({"name": name, "columns": tcols,
+                       "partitions": [{"name": name, "mode": "import", "source": {"type": "calculated", "expression": expr}}]})
     rels = [("fact_sales", "date", "dim_date", "date"), ("fact_sales", "stock_code", "dim_product", "stock_code"),
             ("fact_sales", "customer_key", "dim_customer", "customer_key"),
             ("fact_sales", "country", "dim_geography", "country")]
@@ -130,7 +155,18 @@ def model() -> dict:
 
 # ---------------- report (PBIR folder format) ----------------
 SCHEMA = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition"
-_z = iter(range(1000, 100000, 1000))
+_z = iter(range(1000, 1000000, 1000))
+DESC = 2
+
+# look: navy header band and side rail (background image), white rounded cards, one blue accent.
+# Palette checked with the dataviz validator (light surface, CVD and contrast pass).
+NAVY, BLUE, ORANGE, TEAL = "#14213D", "#2B5C9B", "#E8743B", "#14A098"
+INK, MUTED, ALERT, RAIL_BTN = "#1B2A41", "#6B7A90", "#B03A2E", "#24426E"
+BG_IMAGE = "retail_bg.png"
+THEME_NAME = "RetailNavy"
+PAGES = [("page1_overview", "Overview"), ("page2_sales", "Sales"), ("page3_products", "Products"),
+         ("page4_customers", "Customers")]
+RAIL_LABELS = {"page1_overview": "Home", "page4_customers": "Clients"}  # short enough for the 68px rail buttons
 
 
 def field(ref: str) -> tuple[dict, str, str]:
@@ -147,8 +183,34 @@ def lit(v) -> dict:
     return {"expr": {"Literal": {"Value": v}}}
 
 
-def visual(vtype: str, x, y, w, h, roles: dict[str, list[str]], title: str | None = None,
-           sort: tuple[str, int] | None = None, objects: dict | None = None) -> dict:
+def q(text: str) -> dict:
+    return lit("'" + text.replace("'", "''") + "'")
+
+
+def color(hex_: str) -> dict:
+    return {"solid": {"color": lit(f"'{hex_}'")}}
+
+
+def props(**kw) -> list[dict]:
+    return [{"properties": kw}]
+
+
+OFF = lit("false")
+ON = lit("true")
+NO_CHROME = {"background": props(show=OFF), "border": props(show=OFF), "dropShadow": props(show=OFF),
+             "title": props(show=OFF), "visualHeader": props(show=OFF)}
+
+
+def container(vtype: str, x, y, w, h, vis_extra: dict) -> dict:
+    z = next(_z)
+    return {"$schema": f"{SCHEMA}/visualContainer/2.0.0/schema.json", "name": uuid.uuid4().hex[:20],
+            "position": {"x": x, "y": y, "z": z, "height": h, "width": w, "tabOrder": z},
+            "visual": {"visualType": vtype, **vis_extra, "drillFilterOtherVisuals": True}}
+
+
+def visual(vtype: str, x, y, w, h, roles: dict[str, list[str]], title=None, subtitle=None,
+           sort: tuple[str, int] | None = None, objects: dict | None = None, vco: dict | None = None,
+           labels: bool | dict = False) -> dict:
     query_state = {}
     for role, refs in roles.items():
         projs = []
@@ -156,108 +218,247 @@ def visual(vtype: str, x, y, w, h, roles: dict[str, list[str]], title: str | Non
             f, qref, native = field(r)
             projs.append({"field": f, "queryRef": qref, "nativeQueryRef": native})
         query_state[role] = {"projections": projs}
-    vis = {"visualType": vtype, "query": {"queryState": query_state}, "drillFilterOtherVisuals": True}
+    extra = {"query": {"queryState": query_state}}
     if sort:
-        vis["query"]["sortDefinition"] = {"sort": [{"field": field(sort[0])[0],
-                                                    "direction": "Descending" if sort[1] == DESC else "Ascending"}],
-                                          "isDefaultSort": False}
-    if title:
-        vis["visualContainerObjects"] = {"title": [{"properties": {"show": lit("true"), "text": lit(f"'{title}'")}}]}
+        extra["query"]["sortDefinition"] = {"sort": [{"field": field(sort[0])[0],
+                                                      "direction": "Descending" if sort[1] == DESC else "Ascending"}],
+                                            "isDefaultSort": False}
+    objects = dict(objects or {})
+    if labels:
+        objects["labels"] = props(show=ON, **(labels if isinstance(labels, dict) else {}))
     if objects:
-        vis["objects"] = objects
-    z = next(_z)
-    return {"$schema": f"{SCHEMA}/visualContainer/2.0.0/schema.json", "name": uuid.uuid4().hex[:20],
-            "position": {"x": x, "y": y, "z": z, "height": h, "width": w, "tabOrder": z}, "visual": vis}
+        extra["objects"] = objects
+    vco = dict(vco or {})
+    if title is not None:
+        text = title if isinstance(title, dict) else q(title)
+        vco["title"] = props(show=ON, text=text)
+    if subtitle:
+        vco["subTitle"] = props(show=ON, text=q(subtitle), fontColor=color(ALERT))
+    if vco:
+        extra["visualContainerObjects"] = vco
+    return container(vtype, x, y, w, h, extra)
 
 
-def text_box(x, y, w, h, text: str, size: int = 20) -> dict:
-    z = next(_z)
-    para = [{"textRuns": [{"value": text, "textStyle": {"fontSize": f"{size}pt", "fontWeight": "bold"}}]}]
-    return {"$schema": f"{SCHEMA}/visualContainer/2.0.0/schema.json", "name": uuid.uuid4().hex[:20],
-            "position": {"x": x, "y": y, "z": z, "height": h, "width": w, "tabOrder": z},
-            "visual": {"visualType": "textbox", "objects": {"general": [{"properties": {"paragraphs": para}}]},
-                       "drillFilterOtherVisuals": True}}
+def card(x, y, measure: str, w, h=86) -> dict:
+    return visual("card", x, y, w, h, {"Values": [f"Measure:{measure}"]},
+                  objects={"categoryLabels": props(show=ON)})
 
 
-def card(x, y, measure: str, w=200, h=110) -> dict:
-    return visual("card", x, y, w, h, {"Values": [f"Measure:{measure}"]}, title=measure)
+def header_title(page: str) -> dict:
+    runs = [{"value": "RETAIL SALES ANALYTICS", "textStyle": {"fontSize": "15pt", "fontWeight": "bold", "color": "#FFFFFF"}},
+            {"value": f"   |   {page}", "textStyle": {"fontSize": "15pt", "color": "#C9D6EA"}}]
+    return container("textbox", 88, 10, 470, 42,
+                     {"objects": {"general": props(paragraphs=[{"textRuns": runs}])}, "visualContainerObjects": NO_CHROME})
 
 
-def slicer(x, y, ref: str, title: str, w=200, h=60, dropdown=True) -> dict:
-    obj = {"data": [{"properties": {"mode": lit("'Dropdown'" if dropdown else "'Basic'")}}]}
-    return visual("slicer", x, y, w, h, {"Values": [ref]}, title=title, objects=obj)
+def button(x, y, w, h, label: str, link: dict | None, active=False, font=9) -> dict:
+    # Power BI reads each part's on/off switch from an entry without a selector, and the styling from the
+    # "default" button-state entry; a show flag inside the state entry is ignored.
+    sel = {"id": "default"}
+
+    def part(show: bool, **style):
+        entries = [{"properties": {"show": ON if show else OFF}}]
+        if style:
+            entries.append({"properties": style, "selector": sel})
+        return entries
+
+    objects = {
+        "text": part(True, text=q(label), fontColor=color(NAVY if active else "#FFFFFF"),
+                     fontSize=lit(f"{font}D"), bold=ON),
+        "icon": part(False),
+        "fill": part(True, fillColor=color("#FFFFFF" if active else RAIL_BTN), transparency=lit("0D")),
+        "outline": part(False),
+        "shape": [{"properties": {"roundEdge": lit("8L")}, "selector": sel}],
+    }
+    vco = dict(NO_CHROME)
+    if link:
+        vco["visualLink"] = props(show=ON, **link)
+    return container("actionButton", x, y, w, h, {"objects": objects, "visualContainerObjects": vco})
 
 
-def slicer_row(y=60) -> list[dict]:
-    return [slicer(20, y, "dim_date.period", "Period"), slicer(230, y, "dim_geography.region", "Region"),
-            slicer(440, y, "dim_geography.country", "Country")]
+def header_slicer(x, ref: str, title: str) -> dict:
+    v = visual("slicer", x, 3, 150, 54, {"Values": [ref]},
+               objects={"data": props(mode=q("Dropdown")), "header": props(show=ON, text=q(title))},
+               vco={"title": props(show=OFF), "dropShadow": props(show=OFF)})
+    v["visual"]["syncGroup"] = {"groupName": ref, "fieldChanges": True, "filterChanges": True}
+    return v
 
 
-DESC = 2
+def tile_slicer(x, y, w, ref: str) -> dict:
+    return visual("slicer", x, y, w, 34, {"Values": [ref]},
+                  objects={"data": props(mode=q("Basic")), "general": props(orientation=lit("1D")),
+                           "selection": props(singleSelect=ON, strictSingleSelect=OFF),
+                           "header": props(show=OFF), "items": props(textSize=lit("9D"))},
+                  vco=NO_CHROME)
 
 
-def pages() -> list[dict]:
-    exec_page = [
-        text_box(20, 5, 900, 50, "Executive Overview: Online Retail II (Dec 2009 - Dec 2011, GBP)"),
-        *slicer_row(),
-        card(20, 130, "Net Sales"), card(230, 130, "Orders"), card(440, 130, "Avg Order Value"),
-        card(650, 130, "Customers"), card(860, 130, "Return Rate"), card(1070, 130, "Repeat Customer Rate", w=190),
-        visual("lineChart", 20, 255, 820, 300, {"Category": ["dim_date.month_start"],
-                                              "Y": ["Measure:Net Sales", "Measure:Net Sales 3M Rolling Avg"]},
-               title="Net sales by month with 3-month rolling average"),
-        visual("donutChart", 860, 255, 400, 300, {"Category": ["dim_geography.region"], "Y": ["Measure:Net Sales"]},
-               title="Net sales by region"),
-        visual("clusteredBarChart", 20, 570, 1240, 140,
-               {"Category": ["dim_date.period"], "Y": ["Measure:Net Sales"]}, title="Comparable 12-month periods",
-               sort=("dim_date.period", 1)),
+def data_bars(measure: str) -> dict:
+    bars = {"positiveColor": color("#9DB8DE"), "negativeColor": color(ORANGE), "axisColor": color("#9AA5B4"),
+            "reverseDirection": OFF, "hideText": OFF}
+    return {"columnFormatting": [{"properties": {"dataBars": bars}, "selector": {"metadata": f"fact_sales.{measure}"}}]}
+
+
+# layout grid (1280 x 720 canvas; the background image draws the header band, rail and body panel)
+X0, W = 94, 1170
+KPI_Y, A_Y, A_H, B_Y, B_H = 68, 164, 268, 442, 266
+
+
+def chrome(page_id: str, page_title: str) -> list[dict]:
+    out = [header_title(page_title),
+           header_slicer(600, "dim_date.period", "Period"), header_slicer(760, "dim_geography.region", "Region"),
+           header_slicer(920, "dim_geography.country", "Country"),
+           button(1084, 14, 180, 34, "\u21ba  Reset all filters", {"type": q("ClearAllSlicers")}, font=10)]
+    for i, (pid, label) in enumerate(PAGES):
+        active = pid == page_id
+        link = None if active else {"type": q("PageNavigation"), "navigationSection": q(pid)}
+        out.append(button(5, 92 + i * 58, 68, 46, RAIL_LABELS.get(pid, label), link, active=active, font=7))
+    return out
+
+
+def kpi_row(measures: list[str]) -> list[dict]:
+    w = (W - 10 * (len(measures) - 1)) // len(measures)
+    return [card(X0 + i * (w + 10), KPI_Y, m, w) for i, m in enumerate(measures)]
+
+
+def pages() -> list[tuple[str, str, list[dict]]]:
+    overview = [
+        *kpi_row(["Net Sales", "Orders", "Avg Order Value", "Customers", "Return Rate", "Repeat Customer Rate"]),
+        visual("lineClusteredColumnComboChart", X0, A_Y, 640, A_H,
+               {"Category": ["dim_date.month_start"], "Y": ["Measure:Net Sales"], "Y2": ["Measure:Net Sales LY"]},
+               title="Net sales by month vs same month last year",
+               subtitle="Sep to Nov brings 37.5% of a year's sales. Dec 2011 is partial: the data ends on 9 Dec.",
+               objects={"valueAxis": props(secShow=OFF)}),
+        visual("clusteredBarChart", 744, A_Y, 520, A_H, {"Category": ["dim_geography.region"], "Y": ["Measure:Net Sales"]},
+               title="Net sales by region", subtitle="The UK is 85.4% of net sales.",
+               sort=("Measure:Net Sales", DESC), labels=True),
+        visual("clusteredColumnChart", X0, B_Y, 380, B_H, {"Category": ["fact_sales.hour"], "Y": ["Measure:Orders"]},
+               title="Orders by hour of day", subtitle="78% of orders arrive between 10:00 and 16:00.",
+               objects={"categoryAxis": props(axisType=q("Categorical"))}),
+        visual("clusteredColumnChart", 484, B_Y, 380, B_H, {"Category": ["dim_product.price_band"], "Y": ["Measure:Net Sales"]},
+               title="Net sales by price band", subtitle="Items priced \u00a32-5 earn the most.",
+               sort=("dim_product.price_band", 1), labels=True),
+        visual("clusteredColumnChart", 874, B_Y, 390, B_H, {"Category": ["dim_product.abc_class"], "Y": ["Measure:Net Sales"]},
+               title="Net sales by ABC product class", subtitle="1,037 products (22%) make 80% of sales.",
+               sort=("dim_product.abc_class", 1), labels=True),
     ]
-    sales_page = [
-        text_box(20, 5, 900, 50, "Sales Performance"),
-        *slicer_row(),
-        card(650, 60, "Gross Sales", h=70), card(860, 60, "Returns", h=70), card(1070, 60, "Units Sold", w=190, h=70),
-        visual("clusteredColumnChart", 20, 140, 620, 280, {"Category": ["dim_date.month_name"],
-                                                         "Series": ["dim_date.year"], "Y": ["Measure:Net Sales"]},
-               title="Net sales by month and year (seasonality)"),
-        visual("clusteredBarChart", 660, 140, 600, 280, {"Category": ["dim_geography.country"], "Y": ["Measure:Net Sales"]},
-               title="Net sales by country", sort=("Measure:Net Sales", DESC)),
-        visual("tableEx", 20, 435, 620, 275, {"Values": ["dim_geography.country", "Measure:Net Sales", "Measure:Share of Net Sales",
-                                                       "Measure:Orders", "Measure:Avg Order Value", "Measure:Return Rate"]},
-               title="Country scorecard", sort=("Measure:Net Sales", DESC)),
-        visual("clusteredColumnChart", 660, 435, 600, 275, {"Category": ["dim_date.weekday"], "Y": ["Measure:Orders"]},
-               title="Orders by weekday (almost no Saturday orders)"),
+    sales = [
+        *kpi_row(["Gross Sales", "Returns", "Net Sales", "Orders", "Units Sold", "Avg Order Value"]),
+        visual("clusteredColumnChart", X0, A_Y, 760, A_H,
+               {"Category": ["dim_date.month_name"], "Series": ["dim_date.year"], "Y": ["Measure:Selected Metric"]},
+               title={"expr": {"Measure": {"Expression": {"SourceRef": {"Entity": "fact_sales"}},
+                                           "Property": "Selected Metric Title"}}},
+               subtitle="November peaks in both full years."),
+        tile_slicer(380, A_Y + 4, 466, "metric.metric"),
+        visual("clusteredBarChart", 864, A_Y, 400, A_H, {"Category": ["dim_geography.country"], "Y": ["Measure:Net Sales"]},
+               title="Net sales by country", subtitle="Outside the UK, EIRE, the Netherlands and Germany lead.",
+               sort=("Measure:Net Sales", DESC), labels={"labelPrecision": lit("1L")}),
+        visual("tableEx", X0, B_Y, 760, B_H, {"Values": ["dim_geography.country", "Measure:Net Sales", "Measure:Share of Net Sales",
+                                                        "Measure:Orders", "Measure:Avg Order Value", "Measure:Return Rate"]},
+               title="Country scorecard", subtitle="Dutch orders average \u00a32,545, over 5x the UK's \u00a3464.",
+               sort=("Measure:Net Sales", DESC), objects=data_bars("Net Sales")),
+        visual("clusteredColumnChart", 864, B_Y, 400, B_H, {"Category": ["dim_date.weekday"], "Y": ["Measure:Orders"]},
+               title="Orders by weekday", subtitle="Thursday is busiest; there are almost no Saturday orders.",
+               labels=True),
     ]
-    product_page = [
-        text_box(20, 5, 900, 50, "Product Performance and Value Leakage"),
-        *slicer_row(),
-        slicer(650, 60, "dim_product.abc_class", "ABC class"),
-        card(860, 60, "Products Sold", h=70), card(1070, 60, "Units Written Off", w=190, h=70),
-        visual("clusteredBarChart", 20, 140, 620, 570, {"Category": ["dim_product.product_name"], "Y": ["Measure:Net Sales"]},
-               title="Products ranked by net sales (scroll for more)", sort=("Measure:Net Sales", DESC)),
-        visual("clusteredColumnChart", 660, 140, 600, 260, {"Category": ["dim_product.price_band"],
-                                                          "Y": ["Measure:Net Sales"]},
-               title="Net sales by product price band", sort=("dim_product.price_band", 1)),
-        visual("tableEx", 660, 415, 600, 295, {"Values": ["dim_product.product_name", "Measure:Gross Sales", "Measure:Returns",
-                                                        "Measure:Return Rate", "Measure:Units Sold"]},
-               title="Returns by product (sorted by value lost)", sort=("Measure:Returns", DESC)),
+    products = [
+        *kpi_row(["Products Sold", "Net Sales", "Units Sold", "Returns", "Return Rate", "Units Written Off"]),
+        visual("clusteredBarChart", X0, A_Y, 560, B_Y + B_H - A_Y, {"Category": ["dim_product.product_name"], "Y": ["Measure:Net Sales"]},
+               title="Products ranked by net sales", subtitle="REGENCY CAKESTAND 3 TIER sells the most. Filter by ABC class.",
+               sort=("Measure:Net Sales", DESC), labels=True),
+        tile_slicer(404, A_Y + 4, 244, "dim_product.abc_class"),
+        visual("clusteredColumnChart", 664, A_Y, 600, A_H, {"Category": ["dim_product.price_band"], "Y": ["Measure:Net Sales"]},
+               title="Net sales by price band", subtitle="Items priced \u00a32-5 earn the most.",
+               sort=("dim_product.price_band", 1), labels=True),
+        visual("tableEx", 664, B_Y, 600, B_H, {"Values": ["dim_product.product_name", "Measure:Gross Sales", "Measure:Returns",
+                                                         "Measure:Return Rate", "Measure:Units Sold"]},
+               title="Returns by product (value lost)", subtitle="The top two were bulk orders cancelled almost in full.",
+               sort=("Measure:Returns", DESC), objects=data_bars("Returns")),
     ]
-    customer_page = [
-        text_box(20, 5, 900, 50, "Customer Analysis (registered customers)"),
-        *slicer_row(),
-        card(650, 60, "Customers", h=70), card(860, 60, "Repeat Customer Rate", h=70),
-        card(1070, 60, "Sales per Customer", w=190, h=70),
-        visual("clusteredColumnChart", 20, 140, 620, 280, {"Category": ["dim_customer.value_segment"],
-                                                         "Y": ["Measure:Registered Net Sales"]},
-               title="Net sales by customer value segment", sort=("Measure:Registered Net Sales", DESC)),
-        visual("donutChart", 660, 140, 600, 280, {"Category": ["dim_customer.buyer_type"], "Y": ["Measure:Customers"]},
-               title="Customers by buyer type"),
-        visual("clusteredColumnChart", 20, 435, 620, 275, {"Category": ["dim_customer.decile"], "Y": ["Measure:Registered Net Sales"]},
-               title="Net sales by customer decile (1 = top 10%)", sort=("dim_customer.decile", 1)),
-        visual("tableEx", 660, 435, 600, 275, {"Values": ["dim_customer.customer_key", "dim_customer.home_country",
-                                                        "Measure:Registered Net Sales", "Measure:Orders", "Measure:Avg Order Value"]},
-               title="Top customers", sort=("Measure:Registered Net Sales", DESC)),
+    customers = [
+        *kpi_row(["Customers", "Repeat Customers", "Repeat Customer Rate", "Sales per Customer", "Guest Sales Share",
+                  "Avg Order Value"]),
+        visual("funnel", X0, A_Y, 560, A_H, {"Category": ["loyalty_stage.stage"], "Y": ["Measure:Customers at Stage"]},
+               title="Customer loyalty funnel (registered customers by orders placed)",
+               subtitle="72.4% of customers order again.", sort=("loyalty_stage.stage", 1),
+               labels={"labelDisplayUnits": lit("1D")}),
+        visual("clusteredColumnChart", 664, A_Y, 600, A_H, {"Category": ["dim_customer.value_segment"],
+                                                           "Y": ["Measure:Registered Net Sales"]},
+               title="Net sales by customer value segment",
+               subtitle="The top 10% of customers bring 63.3% of customer sales.",
+               sort=("Measure:Registered Net Sales", DESC), labels=True),
+        visual("clusteredColumnChart", X0, B_Y, 560, B_H, {"Category": ["dim_customer.decile"], "Y": ["Measure:Registered Net Sales"]},
+               title="Net sales by customer decile (1 = top 10%)",
+               subtitle="The bottom half of customers bring only 6.4%.",
+               sort=("dim_customer.decile", 1), objects={"categoryAxis": props(axisType=q("Categorical"))}),
+        visual("tableEx", 664, B_Y, 600, B_H, {"Values": ["dim_customer.customer_key", "dim_customer.home_country",
+                                                         "Measure:Registered Net Sales", "Measure:Orders", "Measure:Avg Order Value"]},
+               title="Top customers", subtitle="Customer 18102 alone spent \u00a3578K.",
+               sort=("Measure:Registered Net Sales", DESC), objects=data_bars("Registered Net Sales")),
     ]
-    return [("Executive Overview", exec_page), ("Sales Performance", sales_page),
-            ("Product Performance", product_page), ("Customer Analysis", customer_page)]
+    bodies = [overview, sales, products, customers]
+    return [(pid, title, chrome(pid, title) + body) for (pid, title), body in zip(PAGES, bodies)]
+
+
+def theme() -> dict:
+    solid = lambda c: {"solid": {"color": c}}  # noqa: E731
+    return {
+        "name": THEME_NAME,
+        "dataColors": [BLUE, ORANGE, TEAL, "#7FA3D1", "#F2B38C", "#6CC4BB", INK, "#9AA5B4"],
+        "foreground": INK, "foregroundNeutralSecondary": MUTED, "background": "#FFFFFF",
+        "backgroundLight": "#F3F6FA", "tableAccent": BLUE,
+        "textClasses": {"callout": {"fontSize": 22, "fontFace": "Segoe UI Semibold", "color": INK},
+                        "title": {"fontSize": 11, "fontFace": "Segoe UI Semibold", "color": INK},
+                        "header": {"fontSize": 10, "fontFace": "Segoe UI Semibold", "color": INK},
+                        "label": {"fontSize": 9, "fontFace": "Segoe UI", "color": "#4A5568"}},
+        "visualStyles": {
+            "*": {"*": {
+                "background": [{"show": True, "color": solid("#FFFFFF"), "transparency": 0}],
+                "border": [{"show": True, "color": solid("#E3E8EF"), "radius": 12}],
+                "dropShadow": [{"show": True, "color": solid("#0F1B2D"), "position": "Outer", "preset": "Custom",
+                                "shadowSpread": 0, "shadowBlur": 10, "angle": 90, "shadowDistance": 2, "transparency": 86}],
+                "title": [{"show": True, "fontColor": solid(INK), "fontSize": 11, "bold": True}],
+                "subTitle": [{"fontColor": solid(ALERT), "fontSize": 9}],
+                "padding": [{"top": 8, "bottom": 8, "left": 10, "right": 10}],
+                "categoryAxis": [{"gridlineShow": False, "showAxisTitle": False}],
+                "valueAxis": [{"gridlineStyle": "dotted", "showAxisTitle": False}],
+            }},
+            "card": {"*": {"labels": [{"color": solid(INK), "fontSize": 22}],
+                           "categoryLabels": [{"show": True, "color": solid(MUTED), "fontSize": 10}]}},
+            "slicer": {"*": {"header": [{"fontColor": solid(MUTED), "textSize": 8}],
+                             "items": [{"fontColor": solid(INK), "textSize": 10}]}},
+        },
+    }
+
+
+def background_png(path: Path) -> None:
+    """Draw the page background at 2x: navy header band, side rail and a light rounded body panel."""
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+    s, wd, ht = 2, 1280, 720
+    img = Image.new("RGB", (wd * s, ht * s), "#E9EEF4")
+    d = ImageDraw.Draw(img)
+    top, bottom = (15, 30, 54), (52, 89, 140)
+    band = 190 * s
+    for y in range(band):
+        t = y / band
+        d.line([(0, y), (wd * s, y)], fill=tuple(round(a + (b - a) * t) for a, b in zip(top, bottom)))
+    for y in range(ht * s):
+        t = y / (ht * s)
+        d.line([(0, y), (78 * s, y)], fill=tuple(round(a + (b - a) * t) for a, b in zip((12, 24, 44), (29, 53, 87))))
+    shadow = Image.new("L", img.size, 0)
+    ImageDraw.Draw(shadow).rounded_rectangle([84 * s, 64 * s, 1272 * s, 716 * s], 18 * s, fill=90)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(10 * s))
+    img.paste(Image.new("RGB", img.size, (10, 20, 40)), (0, 0), shadow)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([84 * s, 60 * s, 1272 * s, 714 * s], 18 * s, fill="#EEF2F7")
+    d.rounded_rectangle([17 * s, 16 * s, 61 * s, 60 * s], 10 * s, fill="#FFFFFF")
+    try:
+        font = ImageFont.truetype("segoeuib.ttf", 17 * s)
+    except OSError:
+        font = ImageFont.load_default()
+    d.text((39 * s, 38 * s), "RS", font=font, fill=NAVY, anchor="mm")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path, optimize=True)
 
 
 REF_THEME = "CY24SU10"
@@ -273,28 +474,41 @@ def write_report(rp: Path) -> None:
                                    "version": "4.0", "datasetReference": {"byPath": {"path": f"../{NAME}.SemanticModel"}}})
     write(rp / ".platform", platform("Report"))
     write(d / "version.json", {"$schema": f"{SCHEMA}/versionMetadata/1.0.0/schema.json", "version": "2.0.0"})
+    version = {"visual": "1.8.95", "report": "2.0.95", "page": "1.3.95"}
     write(d / "report.json", {
         "$schema": f"{SCHEMA}/report/3.0.0/schema.json",
-        "themeCollection": {"baseTheme": {"name": REF_THEME, "reportVersionAtImport": {"visual": "1.8.95", "report": "2.0.95", "page": "1.3.95"},
-                                          "type": "SharedResources"}},
-        "resourcePackages": [{"name": "SharedResources", "type": "SharedResources",
-                              "items": [{"name": REF_THEME, "path": f"BaseThemes/{REF_THEME}.json", "type": "BaseTheme"}]}],
+        "themeCollection": {"baseTheme": {"name": REF_THEME, "reportVersionAtImport": version, "type": "SharedResources"},
+                            "customTheme": {"name": f"{THEME_NAME}.json", "reportVersionAtImport": version,
+                                            "type": "RegisteredResources"}},
+        "resourcePackages": [
+            {"name": "SharedResources", "type": "SharedResources",
+             "items": [{"name": REF_THEME, "path": f"BaseThemes/{REF_THEME}.json", "type": "BaseTheme"}]},
+            {"name": "RegisteredResources", "type": "RegisteredResources",
+             "items": [{"name": f"{THEME_NAME}.json", "path": f"{THEME_NAME}.json", "type": "CustomTheme"},
+                       {"name": BG_IMAGE, "path": BG_IMAGE, "type": "Image"}]}],
         "settings": {"useStylableVisualContainerHeader": True, "exportDataMode": "AllowSummarized",
                      "defaultDrillFilterOtherVisuals": True, "allowChangeFilterTypes": True,
                      "useEnhancedTooltips": True, "useDefaultAggregateDisplayName": True}})
-    theme = ROOT / "dashboards" / "powerbi" / "theme" / f"{REF_THEME}.json"
     tdir = rp / "StaticResources" / "SharedResources" / "BaseThemes"
     tdir.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(theme, tdir / f"{REF_THEME}.json")
+    shutil.copyfile(ROOT / "dashboards" / "powerbi" / "theme" / f"{REF_THEME}.json", tdir / f"{REF_THEME}.json")
+    reg = rp / "StaticResources" / "RegisteredResources"
+    write(reg / f"{THEME_NAME}.json", theme())
+    background_png(reg / BG_IMAGE)
+    bg = {"background": props(image={"image": {"name": q(BG_IMAGE), "scaling": q("Fit"),
+                                               "url": {"expr": {"ResourcePackageItem": {
+                                                   "PackageName": "RegisteredResources", "PackageType": 1,
+                                                   "ItemName": BG_IMAGE}}}}},
+                              transparency=lit("0D")),
+          "outspace": props(color=color(NAVY), transparency=lit("0D"))}
     names = []
-    for i, (title, visuals) in enumerate(pages()):
-        name = f"page{i + 1}_{title.lower().replace(' ', '_')}"
-        names.append(name)
-        write(d / "pages" / name / "page.json", {"$schema": f"{SCHEMA}/page/2.0.0/schema.json", "name": name,
-                                                 "displayName": title, "displayOption": "FitToPage",
-                                                 "height": 720, "width": 1280})
+    for pid, title, visuals in pages():
+        names.append(pid)
+        write(d / "pages" / pid / "page.json", {"$schema": f"{SCHEMA}/page/2.0.0/schema.json", "name": pid,
+                                                "displayName": title, "displayOption": "FitToPage",
+                                                "height": 720, "width": 1280, "objects": bg})
         for v in visuals:
-            write(d / "pages" / name / "visuals" / v["name"] / "visual.json", v)
+            write(d / "pages" / pid / "visuals" / v["name"] / "visual.json", v)
     write(d / "pages" / "pages.json", {"$schema": f"{SCHEMA}/pagesMetadata/1.0.0/schema.json",
                                        "pageOrder": names, "activePageName": names[0]})
 

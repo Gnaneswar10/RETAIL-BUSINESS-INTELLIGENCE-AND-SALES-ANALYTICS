@@ -2,7 +2,7 @@
 
 End-to-end BI project on **1.07 million real transactions** from a UK-based online giftware retailer selling to
 43 countries (UCI Online Retail II, CC BY 4.0). Python cleaning pipeline, 13 SQL business queries, an Excel analysis
-workbook with PivotTables and Power Query, and a Power BI star-schema model with 21 DAX measures, all reproducible
+workbook with PivotTables and Power Query, and a Power BI star-schema model with 24 DAX measures, all reproducible
 from one command and cross-checked by automated tests.
 
 ![Monthly net sales](reports/figures/01_monthly_net_sales.png)
@@ -85,8 +85,10 @@ Details in [data/README.md](data/README.md); column and metric definitions in
 
 ### Power BI
 
-Four pages (Executive Overview, Sales Performance, Product Performance, Customer Analysis) on a star schema with
-21 DAX measures, including YoY %, YTD, 3-month rolling average, repeat-customer rate and product rank.
+Four pages (Overview, Sales, Products, Customers) on a star schema with 24 DAX measures, styled with a custom navy
+theme. Side-rail page buttons, a one-click filter reset, synced header slicers, a metric switcher (Sales / Orders /
+Units / Customers), a customer loyalty funnel and data-bar tables make it interactive; every chart carries a one-line
+takeaway. See the [dashboard guide](docs/powerbi_dashboard_guide.md).
 
 | | |
 |---|---|

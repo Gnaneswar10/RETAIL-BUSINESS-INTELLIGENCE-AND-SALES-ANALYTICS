@@ -70,6 +70,18 @@ Guest Sales Share =
 Registered Net Sales =
     CALCULATE ( [Net Sales], KEEPFILTERS ( dim_customer[customer_key] <> "GUEST" ) )
 
+-- Customers
+Customers at Stage =
+    VAR n = SELECTEDVALUE ( loyalty_stage[min_orders] ) RETURN COUNTROWS ( FILTER ( VALUES ( fact_sales[customer_key] ), fact_sales[customer_key] <> "GUEST" && [Orders] >= n ) )
+
+-- Interactive
+Selected Metric =
+    SWITCH ( SELECTEDVALUE ( metric[metric], "Sales" ), "Sales", [Net Sales], "Orders", [Orders], "Units", [Units Sold], "Customers", [Customers] )
+
+-- Interactive
+Selected Metric Title =
+    SWITCH ( SELECTEDVALUE ( metric[metric], "Sales" ), "Sales", "Net sales", "Units", "Units sold", SELECTEDVALUE ( metric[metric] ) ) & " by month and year"
+
 -- Products
 Products Sold =
     CALCULATE ( DISTINCTCOUNT ( fact_sales[stock_code] ), fact_sales[line_type] = "sale" )

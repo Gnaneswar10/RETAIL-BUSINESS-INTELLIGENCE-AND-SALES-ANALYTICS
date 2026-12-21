@@ -141,14 +141,15 @@ def test_excel_dashboard_matches_sql():
 def test_powerbi_model_definition():
     model = json.loads((ROOT / "dashboards/powerbi/RetailSalesAnalytics.SemanticModel/model.bim").read_text("utf-8"))
     tables = {t["name"]: t for t in model["model"]["tables"]}
-    assert set(tables) == {"fact_sales", "dim_date", "dim_product", "dim_customer", "dim_geography"}
+    assert set(tables) == {"fact_sales", "dim_date", "dim_product", "dim_customer", "dim_geography", "metric",
+                           "loyalty_stage"}
     assert len(model["model"]["relationships"]) == 4
     measures = {m["name"] for m in tables["fact_sales"]["measures"]}
     assert {"Net Sales", "Return Rate", "Net Sales YoY %", "Repeat Customer Rate"} <= measures
     defn = ROOT / "dashboards/powerbi/RetailSalesAnalytics.Report/definition/pages"
     order = json.loads((defn / "pages.json").read_text("utf-8"))["pageOrder"]
     assert [json.loads((defn / p / "page.json").read_text("utf-8"))["displayName"] for p in order] == [
-        "Executive Overview", "Sales Performance", "Product Performance", "Customer Analysis"]
+        "Overview", "Sales", "Products", "Customers"]
     columns = {(t, c["name"]) for t, tb in tables.items() for c in tb["columns"]}
     # every field a visual references must exist in the model
     for vf in defn.glob("*/visuals/*/visual.json"):

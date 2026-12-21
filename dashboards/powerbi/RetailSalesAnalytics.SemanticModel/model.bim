@@ -200,6 +200,24 @@
             "displayFolder": "Customers"
           },
           {
+            "name": "Customers at Stage",
+            "expression": "VAR n = SELECTEDVALUE ( loyalty_stage[min_orders] ) RETURN COUNTROWS ( FILTER ( VALUES ( fact_sales[customer_key] ), fact_sales[customer_key] <> \"GUEST\" && [Orders] >= n ) )",
+            "formatString": "#,0",
+            "displayFolder": "Customers"
+          },
+          {
+            "name": "Selected Metric",
+            "expression": "SWITCH ( SELECTEDVALUE ( metric[metric], \"Sales\" ), \"Sales\", [Net Sales], \"Orders\", [Orders], \"Units\", [Units Sold], \"Customers\", [Customers] )",
+            "formatString": "#,0",
+            "displayFolder": "Interactive"
+          },
+          {
+            "name": "Selected Metric Title",
+            "expression": "SWITCH ( SELECTEDVALUE ( metric[metric], \"Sales\" ), \"Sales\", \"Net sales\", \"Units\", \"Units sold\", SELECTEDVALUE ( metric[metric] ) ) & \" by month and year\"",
+            "formatString": "",
+            "displayFolder": "Interactive"
+          },
+          {
             "name": "Products Sold",
             "expression": "CALCULATE ( DISTINCTCOUNT ( fact_sales[stock_code] ), fact_sales[line_type] = \"sale\" )",
             "formatString": "#,0",
@@ -440,6 +458,74 @@
             "source": {
               "type": "m",
               "expression": "let\n    Source = Csv.Document(File.Contents(DataFolder & \"\\dim_geography.csv\"), [Delimiter = \",\", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),\n    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),\n    Typed = Table.TransformColumnTypes(Promoted, {{\"country\", type text}, {\"region\", type text}}, \"en-US\")\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "metric",
+        "columns": [
+          {
+            "name": "metric",
+            "dataType": "string",
+            "type": "calculatedTableColumn",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[metric]",
+            "summarizeBy": "none",
+            "sortByColumn": "metric_no"
+          },
+          {
+            "name": "metric_no",
+            "dataType": "int64",
+            "type": "calculatedTableColumn",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[metric_no]",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "metric",
+            "mode": "import",
+            "source": {
+              "type": "calculated",
+              "expression": "DATATABLE ( \"metric\", STRING, \"metric_no\", INTEGER, { { \"Sales\", 1 }, { \"Orders\", 2 }, { \"Units\", 3 }, { \"Customers\", 4 } } )"
+            }
+          }
+        ]
+      },
+      {
+        "name": "loyalty_stage",
+        "columns": [
+          {
+            "name": "stage",
+            "dataType": "string",
+            "type": "calculatedTableColumn",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[stage]",
+            "summarizeBy": "none",
+            "sortByColumn": "min_orders"
+          },
+          {
+            "name": "min_orders",
+            "dataType": "int64",
+            "type": "calculatedTableColumn",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[min_orders]",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "loyalty_stage",
+            "mode": "import",
+            "source": {
+              "type": "calculated",
+              "expression": "DATATABLE ( \"stage\", STRING, \"min_orders\", INTEGER, { { \"1+ orders\", 1 }, { \"2+ orders\", 2 }, { \"5+ orders\", 5 }, { \"10+ orders\", 10 }, { \"25+ orders\", 25 } } )"
             }
           }
         ]
