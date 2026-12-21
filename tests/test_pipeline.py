@@ -145,16 +145,20 @@ def test_powerbi_model_definition():
     assert len(model["model"]["relationships"]) == 4
     measures = {m["name"] for m in tables["fact_sales"]["measures"]}
     assert {"Net Sales", "Return Rate", "Net Sales YoY %", "Repeat Customer Rate"} <= measures
-    report = json.loads((ROOT / "dashboards/powerbi/RetailSalesAnalytics.Report/report.json").read_text("utf-8"))
-    assert [s["displayName"] for s in report["sections"]] == ["Executive Overview", "Sales Performance",
-                                                              "Product Performance", "Customer Analysis"]
-    # every measure a visual references must exist in the model
-    for s in report["sections"]:
-        for vc in s["visualContainers"]:
-            q = json.loads(vc["config"])["singleVisual"].get("prototypeQuery", {})
-            for sel in q.get("Select", []):
-                if "Measure" in sel:
-                    assert sel["Measure"]["Property"] in measures
+    defn = ROOT / "dashboards/powerbi/RetailSalesAnalytics.Report/definition/pages"
+    order = json.loads((defn / "pages.json").read_text("utf-8"))["pageOrder"]
+    assert [json.loads((defn / p / "page.json").read_text("utf-8"))["displayName"] for p in order] == [
+        "Executive Overview", "Sales Performance", "Product Performance", "Customer Analysis"]
+    columns = {(t, c["name"]) for t, tb in tables.items() for c in tb["columns"]}
+    # every field a visual references must exist in the model
+    for vf in defn.glob("*/visuals/*/visual.json"):
+        for role in json.loads(vf.read_text("utf-8"))["visual"].get("query", {}).get("queryState", {}).values():
+            for proj in role["projections"]:
+                f = proj["field"]
+                if "Measure" in f:
+                    assert f["Measure"]["Property"] in measures, vf
+                else:
+                    assert (f["Column"]["Expression"]["SourceRef"]["Entity"], f["Column"]["Property"]) in columns, vf
 
 
 @needs_outputs
