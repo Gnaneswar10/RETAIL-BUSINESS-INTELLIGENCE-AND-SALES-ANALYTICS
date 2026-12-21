@@ -23,7 +23,7 @@ TABLES = {
                  ("month_name", "string"), ("month_start", "dateTime"), ("year_month", "string"),
                  ("weekday_no", "int64"), ("weekday", "string"), ("period", "string")],
     "dim_product": [("stock_code", "string"), ("product_name", "string"), ("product_type", "string"),
-                    ("abc_class", "string"), ("price_band", "string"), ("avg_unit_price", "double")],
+                    ("abc_class", "string"), ("price_band", "string"), ("price_band_no", "int64"), ("avg_unit_price", "double")],
     "dim_customer": [("customer_key", "string"), ("home_country", "string"), ("first_order_month", "dateTime"),
                      ("orders", "int64"), ("decile", "int64"), ("value_segment", "string"), ("buyer_type", "string")],
     "dim_geography": [("country", "string"), ("region", "string")],
@@ -58,6 +58,7 @@ MEASURES = [
      'DIVIDE ( CALCULATE ( [Net Sales], fact_sales[customer_key] <> "GUEST" ), [Customers] )', GBP2, "Customers"),
     ("Guest Sales Share",
      'DIVIDE ( CALCULATE ( [Net Sales], fact_sales[customer_key] = "GUEST" ), [Net Sales] )', PCT, "Customers"),
+    ("Registered Net Sales", 'CALCULATE ( [Net Sales], KEEPFILTERS ( dim_customer[customer_key] <> "GUEST" ) )', GBP, "Customers"),
     ("Products Sold", f"CALCULATE ( DISTINCTCOUNT ( fact_sales[stock_code] ), {SALE} )", "#,0", "Products"),
     ("Product Rank", "IF ( HASONEVALUE ( dim_product[product_name] ), RANKX ( ALLSELECTED ( dim_product[product_name] ), [Net Sales] ) )",
      "0", "Products"),
@@ -85,7 +86,8 @@ def column(name: str, dtype: str, table: str) -> dict:
         col["formatString"] = "yyyy-mm-dd" if name == "date" else "mmm yyyy"
     if table == "dim_date" and name == "date":
         col["isKey"] = True
-    sort_by = {("dim_date", "month_name"): "month_no", ("dim_date", "weekday"): "weekday_no"}
+    sort_by = {("dim_date", "month_name"): "month_no", ("dim_date", "weekday"): "weekday_no",
+               ("dim_product", "price_band"): "price_band_no"}
     if (table, name) in sort_by:
         col["sortByColumn"] = sort_by[(table, name)]
     if table == "dim_geography" and name == "country":
@@ -126,19 +128,19 @@ def model() -> dict:
     }
 
 
-# ---------------- report (PBIR-legacy report.json) ----------------
-ALIAS = {"fact_sales": "f", "dim_date": "d", "dim_product": "p", "dim_customer": "c", "dim_geography": "g"}
+# ---------------- report (PBIR folder format) ----------------
+SCHEMA = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition"
 _z = iter(range(1000, 100000, 1000))
 
 
-def field(ref: str) -> tuple[dict, str]:
-    """'Measure:Net Sales' or 'dim_date.month_start' -> (select item, queryRef)."""
+def field(ref: str) -> tuple[dict, str, str]:
+    """'Measure:Net Sales' or 'dim_date.month_start' -> (field expression, queryRef, nativeQueryRef)."""
     if ref.startswith("Measure:"):
         prop = ref.split(":", 1)[1]
-        qref = f"fact_sales.{prop}"
-        return {"Measure": {"Expression": {"SourceRef": {"Source": "f"}}, "Property": prop}, "Name": qref}, qref
+        return ({"Measure": {"Expression": {"SourceRef": {"Entity": "fact_sales"}}, "Property": prop}},
+                f"fact_sales.{prop}", prop)
     table, prop = ref.split(".", 1)
-    return {"Column": {"Expression": {"SourceRef": {"Source": ALIAS[table]}}, "Property": prop}, "Name": ref}, ref
+    return {"Column": {"Expression": {"SourceRef": {"Entity": table}}, "Property": prop}}, ref, prop
 
 
 def lit(v) -> dict:
@@ -147,43 +149,34 @@ def lit(v) -> dict:
 
 def visual(vtype: str, x, y, w, h, roles: dict[str, list[str]], title: str | None = None,
            sort: tuple[str, int] | None = None, objects: dict | None = None) -> dict:
-    selects, projections, tables = [], {}, set()
+    query_state = {}
     for role, refs in roles.items():
-        projections[role] = []
+        projs = []
         for r in refs:
-            sel, qref = field(r)
-            if qref not in [s["Name"] for s in selects]:
-                selects.append(sel)
-            projections[role].append({"queryRef": qref})
-            tables.add("fact_sales" if r.startswith("Measure:") else r.split(".")[0])
-    query = {"Version": 2, "From": [{"Name": ALIAS[t], "Entity": t, "Type": 0} for t in sorted(tables)],
-             "Select": selects}
+            f, qref, native = field(r)
+            projs.append({"field": f, "queryRef": qref, "nativeQueryRef": native})
+        query_state[role] = {"projections": projs}
+    vis = {"visualType": vtype, "query": {"queryState": query_state}, "drillFilterOtherVisuals": True}
     if sort:
-        sel, _ = field(sort[0])
-        expr = {k: v for k, v in sel.items() if k != "Name"}
-        query["OrderBy"] = [{"Direction": sort[1], "Expression": expr}]
-    vc_objects = {}
+        vis["query"]["sortDefinition"] = {"sort": [{"field": field(sort[0])[0],
+                                                    "direction": "Descending" if sort[1] == DESC else "Ascending"}],
+                                          "isDefaultSort": False}
     if title:
-        vc_objects["title"] = [{"properties": {"show": lit("true"), "text": lit(f"'{title}'")}}]
-    single = {"visualType": vtype, "projections": projections, "prototypeQuery": query,
-              "drillFilterOtherVisuals": True, "vcObjects": vc_objects}
+        vis["visualContainerObjects"] = {"title": [{"properties": {"show": lit("true"), "text": lit(f"'{title}'")}}]}
     if objects:
-        single["objects"] = objects
-    name = uuid.uuid4().hex[:20]
+        vis["objects"] = objects
     z = next(_z)
-    cfg = {"name": name, "layouts": [{"id": 0, "position": {"x": x, "y": y, "z": z, "width": w, "height": h}}],
-           "singleVisual": single}
-    return {"x": x, "y": y, "z": z, "width": w, "height": h, "config": json.dumps(cfg), "filters": "[]"}
+    return {"$schema": f"{SCHEMA}/visualContainer/2.0.0/schema.json", "name": uuid.uuid4().hex[:20],
+            "position": {"x": x, "y": y, "z": z, "height": h, "width": w, "tabOrder": z}, "visual": vis}
 
 
 def text_box(x, y, w, h, text: str, size: int = 20) -> dict:
-    name = uuid.uuid4().hex[:20]
     z = next(_z)
     para = [{"textRuns": [{"value": text, "textStyle": {"fontSize": f"{size}pt", "fontWeight": "bold"}}]}]
-    cfg = {"name": name, "layouts": [{"id": 0, "position": {"x": x, "y": y, "z": z, "width": w, "height": h}}],
-           "singleVisual": {"visualType": "textbox", "drillFilterOtherVisuals": True,
-                            "objects": {"general": [{"properties": {"paragraphs": para}}]}}}
-    return {"x": x, "y": y, "z": z, "width": w, "height": h, "config": json.dumps(cfg), "filters": "[]"}
+    return {"$schema": f"{SCHEMA}/visualContainer/2.0.0/schema.json", "name": uuid.uuid4().hex[:20],
+            "position": {"x": x, "y": y, "z": z, "height": h, "width": w, "tabOrder": z},
+            "visual": {"visualType": "textbox", "objects": {"general": [{"properties": {"paragraphs": para}}]},
+                       "drillFilterOtherVisuals": True}}
 
 
 def card(x, y, measure: str, w=200, h=110) -> dict:
@@ -208,7 +201,7 @@ def pages() -> list[dict]:
         text_box(20, 5, 900, 50, "Executive Overview: Online Retail II (Dec 2009 - Dec 2011, GBP)"),
         *slicer_row(),
         card(20, 130, "Net Sales"), card(230, 130, "Orders"), card(440, 130, "Avg Order Value"),
-        card(650, 130, "Customers"), card(860, 130, "Return Rate"), card(1070, 130, "Net Sales YoY %", w=190),
+        card(650, 130, "Customers"), card(860, 130, "Return Rate"), card(1070, 130, "Repeat Customer Rate", w=190),
         visual("lineChart", 20, 255, 820, 300, {"Category": ["dim_date.month_start"],
                                               "Y": ["Measure:Net Sales", "Measure:Net Sales 3M Rolling Avg"]},
                title="Net sales by month with 3-month rolling average"),
@@ -253,28 +246,57 @@ def pages() -> list[dict]:
         card(650, 60, "Customers", h=70), card(860, 60, "Repeat Customer Rate", h=70),
         card(1070, 60, "Sales per Customer", w=190, h=70),
         visual("clusteredColumnChart", 20, 140, 620, 280, {"Category": ["dim_customer.value_segment"],
-                                                         "Y": ["Measure:Net Sales"]},
-               title="Net sales by customer value segment", sort=("Measure:Net Sales", DESC)),
+                                                         "Y": ["Measure:Registered Net Sales"]},
+               title="Net sales by customer value segment", sort=("Measure:Registered Net Sales", DESC)),
         visual("donutChart", 660, 140, 600, 280, {"Category": ["dim_customer.buyer_type"], "Y": ["Measure:Customers"]},
                title="Customers by buyer type"),
-        visual("clusteredColumnChart", 20, 435, 620, 275, {"Category": ["dim_customer.decile"], "Y": ["Measure:Net Sales"]},
+        visual("clusteredColumnChart", 20, 435, 620, 275, {"Category": ["dim_customer.decile"], "Y": ["Measure:Registered Net Sales"]},
                title="Net sales by customer decile (1 = top 10%)", sort=("dim_customer.decile", 1)),
         visual("tableEx", 660, 435, 600, 275, {"Values": ["dim_customer.customer_key", "dim_customer.home_country",
-                                                        "Measure:Net Sales", "Measure:Orders", "Measure:Avg Order Value"]},
-               title="Top customers", sort=("Measure:Net Sales", DESC)),
+                                                        "Measure:Registered Net Sales", "Measure:Orders", "Measure:Avg Order Value"]},
+               title="Top customers", sort=("Measure:Registered Net Sales", DESC)),
     ]
-    out = []
-    for i, (title, vcs) in enumerate([("Executive Overview", exec_page), ("Sales Performance", sales_page),
-                                       ("Product Performance", product_page), ("Customer Analysis", customer_page)]):
-        out.append({"name": f"ReportSection{i}", "displayName": title, "displayOption": 1, "width": 1280,
-                    "height": 720, "ordinal": i, "config": "{}", "filters": "[]", "visualContainers": vcs})
-    return out
+    return [("Executive Overview", exec_page), ("Sales Performance", sales_page),
+            ("Product Performance", product_page), ("Customer Analysis", customer_page)]
 
 
-def report() -> dict:
-    config = {"version": "5.59", "activeSectionIndex": 0, "defaultDrillFilterOtherVisuals": True,
-              "settings": {"useStylableVisualContainerHeader": True, "exportDataMode": 1}}
-    return {"config": json.dumps(config), "layoutOptimization": 0, "sections": pages(), "pods": []}
+REF_THEME = "CY24SU10"
+
+
+def write_report(rp: Path) -> None:
+    """Write the report in PBIR format (definition/ folder), as Power BI Desktop 2.147 saves it."""
+    import shutil
+    if rp.exists():
+        shutil.rmtree(rp)
+    d = rp / "definition"
+    write(rp / "definition.pbir", {"$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definitionProperties/2.0.0/schema.json",
+                                   "version": "4.0", "datasetReference": {"byPath": {"path": f"../{NAME}.SemanticModel"}}})
+    write(rp / ".platform", platform("Report"))
+    write(d / "version.json", {"$schema": f"{SCHEMA}/versionMetadata/1.0.0/schema.json", "version": "2.0.0"})
+    write(d / "report.json", {
+        "$schema": f"{SCHEMA}/report/3.0.0/schema.json",
+        "themeCollection": {"baseTheme": {"name": REF_THEME, "reportVersionAtImport": {"visual": "1.8.95", "report": "2.0.95", "page": "1.3.95"},
+                                          "type": "SharedResources"}},
+        "resourcePackages": [{"name": "SharedResources", "type": "SharedResources",
+                              "items": [{"name": REF_THEME, "path": f"BaseThemes/{REF_THEME}.json", "type": "BaseTheme"}]}],
+        "settings": {"useStylableVisualContainerHeader": True, "exportDataMode": "AllowSummarized",
+                     "defaultDrillFilterOtherVisuals": True, "allowChangeFilterTypes": True,
+                     "useEnhancedTooltips": True, "useDefaultAggregateDisplayName": True}})
+    theme = ROOT / "dashboards" / "powerbi" / "theme" / f"{REF_THEME}.json"
+    tdir = rp / "StaticResources" / "SharedResources" / "BaseThemes"
+    tdir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(theme, tdir / f"{REF_THEME}.json")
+    names = []
+    for i, (title, visuals) in enumerate(pages()):
+        name = f"page{i + 1}_{title.lower().replace(' ', '_')}"
+        names.append(name)
+        write(d / "pages" / name / "page.json", {"$schema": f"{SCHEMA}/page/2.0.0/schema.json", "name": name,
+                                                 "displayName": title, "displayOption": "FitToPage",
+                                                 "height": 720, "width": 1280})
+        for v in visuals:
+            write(d / "pages" / name / "visuals" / v["name"] / "visual.json", v)
+    write(d / "pages" / "pages.json", {"$schema": f"{SCHEMA}/pagesMetadata/1.0.0/schema.json",
+                                       "pageOrder": names, "activePageName": names[0]})
 
 
 def platform(kind: str) -> dict:
@@ -295,44 +317,11 @@ def main() -> None:
     write(sm / "definition.pbism", {"version": "1.0", "settings": {}})
     write(sm / "model.bim", model())
     write(sm / ".platform", platform("SemanticModel"))
-    write(rp / "definition.pbir", {"version": "1.0", "datasetReference": {"byPath": {"path": f"../{NAME}.SemanticModel"},
-                                                                          "byConnection": None}})
-    write(rp / "report.json", report())
-    write(rp / ".platform", platform("Report"))
+    write_report(rp)
     (OUT / "measures.dax").write_text("\n\n".join(f"-- {folder}\n{n} =\n    {e}" for n, e, _, folder in MEASURES) + "\n",
                                       encoding="utf-8")
     print(f"wrote {OUT / (NAME + '.pbip')}")
-    build_pbit()
 
-
-
-def build_pbit() -> Path:
-    """Package the same model + report as a Power BI template (.pbit), which opens without preview features.
-    On open, Power BI asks for the DataFolder parameter (pre-filled) and loads the CSVs."""
-    import zipfile
-    m = model()
-    schema = {"name": str(uuid.uuid5(uuid.NAMESPACE_URL, NAME)), "compatibilityLevel": 1550, "model": m["model"]}
-    u16 = lambda s: s.encode("utf-16-le")  # noqa: E731
-    parts = {
-        "Version": u16("1.28"),
-        "DataModelSchema": u16(json.dumps(schema)),
-        "Report/Layout": u16(json.dumps(report())),
-        "DiagramLayout": u16(json.dumps({"version": "1.1.0", "diagrams": []})),
-        "Settings": u16(json.dumps({"Version": 4, "ReportSettings": {}, "QueriesSettings": {
-            "TypeDetectionEnabled": True, "RelationshipImportEnabled": False}})),
-        "Metadata": u16(json.dumps({"Version": 5, "AutoCreatedRelationships": [], "CreatedFrom": "Cloud",
-                                     "CreatedFromRelease": "2025.09"})),
-    }
-    ct = ('<?xml version="1.0" encoding="utf-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-          '<Default Extension="json" ContentType="" />'
-          + "".join(f'<Override PartName="/{p}" ContentType="" />' for p in parts) + "</Types>")
-    path = OUT / f"{NAME}.pbit"
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", ct.encode("utf-8"))
-        for p, data in parts.items():
-            z.writestr(p, data)
-    print(f"wrote {path}")
-    return path
 
 
 if __name__ == "__main__":

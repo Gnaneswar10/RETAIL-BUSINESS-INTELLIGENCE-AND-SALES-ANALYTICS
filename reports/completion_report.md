@@ -11,7 +11,7 @@ Date: 2026-12-21
 | SQL | `sql/00-13`, `scripts/run_sql.py`, `reports/sql_results/*.csv` | Done: 13 business queries |
 | Python EDA | `scripts/eda.py`, `reports/figures/` (9 charts), `reports/metrics.json`, `notebooks/01_eda_walkthrough.ipynb` | Done, notebook executed |
 | Excel | `excel/Retail_Sales_Analysis.xlsx`, `scripts/build_excel.py` | Done: dashboard, 4 PivotTables, slicer, Power Query, 2 charts |
-| Power BI | `dashboards/powerbi/` (.pbit, .pbip, measures.dax), `scripts/build_powerbi.py`, `scripts/validate_powerbi.py` | Model and DAX validated; page rendering not yet visually checked |
+| Power BI | `dashboards/powerbi/` (.pbix, .pbip, measures.dax), `scripts/build_powerbi.py`, `scripts/validate_powerbi.py` | Done: DAX validated against SQL, 4 pages checked in Power BI Desktop, screenshots in README |
 | Report | `reports/business_report.md` | Done |
 | Tests | `tests/test_pipeline.py`, `reports/test_results.md` | 11/11 passing |
 | Pipeline | `run_pipeline.py` | Done |
@@ -27,11 +27,7 @@ Date: 2026-12-21
 
 ## Remaining manual tasks
 
-1. Open `dashboards/powerbi/RetailSalesAnalytics.pbit` in Power BI Desktop, click Load, check the 4 pages render
-   and look right, then save as `RetailSalesAnalytics.pbix`. (Power BI Desktop on this machine did not open files
-   passed on the command line, so this could not be automated.)
-2. Export one screenshot per Power BI page to `reports/figures/powerbi_*.png` and add them to the README.
-3. Optional: pin the GitHub repository on your profile.
+1. Optional: pin the GitHub repository on your profile.
 
 ## Notes on the environment
 

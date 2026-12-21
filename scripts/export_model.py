@@ -50,6 +50,10 @@ def build_model(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
                                     right_index=True, how="left")
     dim_product["abc_class"] = dim_product.abc_class.fillna("n/a")
     dim_product["price_band"] = dim_product.price_band.fillna("n/a")
+    bands = ["< £1", "£1-2", "£2-5", "£5-10", "£10+", "n/a"]
+    dim_product["price_band_no"] = dim_product.price_band.map({b: i for i, b in enumerate(bands, 1)})
+    dim_product = dim_product[["stock_code", "product_name", "product_type", "abc_class", "price_band",
+                               "price_band_no", "avg_unit_price"]]
 
     reg = merch[merch.customer_key != GUEST]
     cust = reg.groupby("customer_key").agg(net_sales=("line_revenue", "sum"))

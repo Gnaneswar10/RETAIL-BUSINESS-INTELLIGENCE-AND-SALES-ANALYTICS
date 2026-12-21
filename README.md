@@ -2,7 +2,7 @@
 
 End-to-end BI project on **1.07 million real transactions** from a UK-based online giftware retailer selling to
 43 countries (UCI Online Retail II, CC BY 4.0). Python cleaning pipeline, 13 SQL business queries, an Excel analysis
-workbook with PivotTables and Power Query, and a Power BI star-schema model with 20 DAX measures, all reproducible
+workbook with PivotTables and Power Query, and a Power BI star-schema model with 21 DAX measures, all reproducible
 from one command and cross-checked by automated tests.
 
 ![Monthly net sales](reports/figures/01_monthly_net_sales.png)
@@ -67,7 +67,7 @@ Details in [data/README.md](data/README.md); column and metric definitions in
 | Findings report | [reports/business_report.md](reports/business_report.md) |
 | SQL queries | [sql/](sql/) |
 | Excel workbook | [excel/Retail_Sales_Analysis.xlsx](excel/Retail_Sales_Analysis.xlsx) |
-| Power BI template / project | [dashboards/powerbi/](dashboards/powerbi/) and [guide](docs/powerbi_dashboard_guide.md) |
+| Power BI report (.pbix) / project | [dashboards/powerbi/](dashboards/powerbi/) and [guide](docs/powerbi_dashboard_guide.md) |
 | DAX measures | [dashboards/powerbi/measures.dax](dashboards/powerbi/measures.dax) |
 | Charts | [reports/figures/](reports/figures/) |
 | Data quality report | [reports/data_quality_report.md](reports/data_quality_report.md) |
@@ -86,7 +86,12 @@ Details in [data/README.md](data/README.md); column and metric definitions in
 ### Power BI
 
 Four pages (Executive Overview, Sales Performance, Product Performance, Customer Analysis) on a star schema with
-20 DAX measures, including YoY %, YTD, 3-month rolling average, repeat-customer rate and product rank.
+21 DAX measures, including YoY %, YTD, 3-month rolling average, repeat-customer rate and product rank.
+
+| | |
+|---|---|
+| ![Executive Overview](reports/figures/powerbi_1_executive_overview.jpg) | ![Sales Performance](reports/figures/powerbi_2_sales_performance.jpg) |
+| ![Product Performance](reports/figures/powerbi_3_product_performance.jpg) | ![Customer Analysis](reports/figures/powerbi_4_customer_analysis.jpg) |
 
 ## Charts
 
@@ -115,7 +120,7 @@ python -m scripts.validate_powerbi   # optional: with Power BI Desktop open
 ├── scripts/         load_raw, clean, run_sql, eda, export_model, build_excel, build_powerbi, validate_powerbi
 ├── notebooks/       executed EDA walkthrough
 ├── excel/           Retail_Sales_Analysis.xlsx
-├── dashboards/      powerbi/ (.pbit template, .pbip project, measures.dax)
+├── dashboards/      powerbi/ (.pbix report, .pbip project, measures.dax)
 ├── reports/         business report, data quality, validation, test results, figures/, sql_results/
 ├── docs/            data dictionary, Power BI guide
 ├── tests/           pytest suite

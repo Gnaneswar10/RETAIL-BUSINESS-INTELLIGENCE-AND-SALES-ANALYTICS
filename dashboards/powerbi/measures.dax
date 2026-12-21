@@ -66,6 +66,10 @@ Sales per Customer =
 Guest Sales Share =
     DIVIDE ( CALCULATE ( [Net Sales], fact_sales[customer_key] = "GUEST" ), [Net Sales] )
 
+-- Customers
+Registered Net Sales =
+    CALCULATE ( [Net Sales], KEEPFILTERS ( dim_customer[customer_key] <> "GUEST" ) )
+
 -- Products
 Products Sold =
     CALCULATE ( DISTINCTCOUNT ( fact_sales[stock_code] ), fact_sales[line_type] = "sale" )

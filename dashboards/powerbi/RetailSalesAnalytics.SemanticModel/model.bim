@@ -194,6 +194,12 @@
             "displayFolder": "Customers"
           },
           {
+            "name": "Registered Net Sales",
+            "expression": "CALCULATE ( [Net Sales], KEEPFILTERS ( dim_customer[customer_key] <> \"GUEST\" ) )",
+            "formatString": "£#,0",
+            "displayFolder": "Customers"
+          },
+          {
             "name": "Products Sold",
             "expression": "CALCULATE ( DISTINCTCOUNT ( fact_sales[stock_code] ), fact_sales[line_type] = \"sale\" )",
             "formatString": "#,0",
@@ -325,6 +331,13 @@
             "name": "price_band",
             "dataType": "string",
             "sourceColumn": "price_band",
+            "summarizeBy": "none",
+            "sortByColumn": "price_band_no"
+          },
+          {
+            "name": "price_band_no",
+            "dataType": "int64",
+            "sourceColumn": "price_band_no",
             "summarizeBy": "none"
           },
           {
@@ -340,7 +353,7 @@
             "mode": "import",
             "source": {
               "type": "m",
-              "expression": "let\n    Source = Csv.Document(File.Contents(DataFolder & \"\\dim_product.csv\"), [Delimiter = \",\", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),\n    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),\n    Typed = Table.TransformColumnTypes(Promoted, {{\"stock_code\", type text}, {\"product_name\", type text}, {\"product_type\", type text}, {\"abc_class\", type text}, {\"price_band\", type text}, {\"avg_unit_price\", type number}}, \"en-US\")\nin\n    Typed"
+              "expression": "let\n    Source = Csv.Document(File.Contents(DataFolder & \"\\dim_product.csv\"), [Delimiter = \",\", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),\n    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),\n    Typed = Table.TransformColumnTypes(Promoted, {{\"stock_code\", type text}, {\"product_name\", type text}, {\"product_type\", type text}, {\"abc_class\", type text}, {\"price_band\", type text}, {\"price_band_no\", Int64.Type}, {\"avg_unit_price\", type number}}, \"en-US\")\nin\n    Typed"
             }
           }
         ]
