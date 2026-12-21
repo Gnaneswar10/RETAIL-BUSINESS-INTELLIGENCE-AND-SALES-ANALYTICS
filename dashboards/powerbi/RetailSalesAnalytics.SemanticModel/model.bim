@@ -1,0 +1,483 @@
+{
+  "compatibilityLevel": 1567,
+  "model": {
+    "culture": "en-US",
+    "dataAccessOptions": {
+      "legacyRedirects": true,
+      "returnErrorValuesAsNull": true
+    },
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "sourceQueryCulture": "en-US",
+    "tables": [
+      {
+        "name": "fact_sales",
+        "columns": [
+          {
+            "name": "invoice",
+            "dataType": "string",
+            "sourceColumn": "invoice",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "date",
+            "dataType": "dateTime",
+            "sourceColumn": "date",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "hour",
+            "dataType": "int64",
+            "sourceColumn": "hour",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "stock_code",
+            "dataType": "string",
+            "sourceColumn": "stock_code",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "customer_key",
+            "dataType": "string",
+            "sourceColumn": "customer_key",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "country",
+            "dataType": "string",
+            "sourceColumn": "country",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "line_type",
+            "dataType": "string",
+            "sourceColumn": "line_type",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "quantity",
+            "dataType": "int64",
+            "sourceColumn": "quantity",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "unit_price",
+            "dataType": "double",
+            "sourceColumn": "unit_price",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "line_revenue",
+            "dataType": "double",
+            "sourceColumn": "line_revenue",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "is_bulk_outlier",
+            "dataType": "boolean",
+            "sourceColumn": "is_bulk_outlier",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "fact_sales",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Csv.Document(File.Contents(DataFolder & \"\\fact_sales.csv\"), [Delimiter = \",\", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),\n    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),\n    Typed = Table.TransformColumnTypes(Promoted, {{\"invoice\", type text}, {\"date\", type date}, {\"hour\", Int64.Type}, {\"stock_code\", type text}, {\"customer_key\", type text}, {\"country\", type text}, {\"line_type\", type text}, {\"quantity\", Int64.Type}, {\"unit_price\", type number}, {\"line_revenue\", type number}, {\"is_bulk_outlier\", type logical}}, \"en-US\")\nin\n    Typed"
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "Gross Sales",
+            "expression": "CALCULATE ( SUM ( fact_sales[line_revenue] ), fact_sales[line_type] = \"sale\" )",
+            "formatString": "£#,0",
+            "displayFolder": "Sales"
+          },
+          {
+            "name": "Returns",
+            "expression": "CALCULATE ( -SUM ( fact_sales[line_revenue] ), fact_sales[line_type] = \"return\" )",
+            "formatString": "£#,0",
+            "displayFolder": "Sales"
+          },
+          {
+            "name": "Net Sales",
+            "expression": "[Gross Sales] - [Returns]",
+            "formatString": "£#,0",
+            "displayFolder": "Sales"
+          },
+          {
+            "name": "Return Rate",
+            "expression": "DIVIDE ( [Returns], [Gross Sales] )",
+            "formatString": "0.00%",
+            "displayFolder": "Sales"
+          },
+          {
+            "name": "Orders",
+            "expression": "CALCULATE ( DISTINCTCOUNT ( fact_sales[invoice] ), fact_sales[line_type] = \"sale\" )",
+            "formatString": "#,0",
+            "displayFolder": "Sales"
+          },
+          {
+            "name": "Avg Order Value",
+            "expression": "DIVIDE ( [Gross Sales], [Orders] )",
+            "formatString": "£#,0.00",
+            "displayFolder": "Sales"
+          },
+          {
+            "name": "Units Sold",
+            "expression": "CALCULATE ( SUM ( fact_sales[quantity] ), fact_sales[line_type] = \"sale\" )",
+            "formatString": "#,0",
+            "displayFolder": "Sales"
+          },
+          {
+            "name": "Net Sales LY",
+            "expression": "CALCULATE ( [Net Sales], SAMEPERIODLASTYEAR ( dim_date[date] ) )",
+            "formatString": "£#,0",
+            "displayFolder": "Time intelligence"
+          },
+          {
+            "name": "Net Sales YoY %",
+            "expression": "DIVIDE ( [Net Sales] - [Net Sales LY], [Net Sales LY] )",
+            "formatString": "0.0%",
+            "displayFolder": "Time intelligence"
+          },
+          {
+            "name": "Net Sales YTD",
+            "expression": "TOTALYTD ( [Net Sales], dim_date[date] )",
+            "formatString": "£#,0",
+            "displayFolder": "Time intelligence"
+          },
+          {
+            "name": "Net Sales 3M Rolling Avg",
+            "expression": "VAR d = DATESINPERIOD ( dim_date[date], MAX ( dim_date[date] ), -3, MONTH ) RETURN CALCULATE ( [Net Sales], d ) / 3",
+            "formatString": "£#,0",
+            "displayFolder": "Time intelligence"
+          },
+          {
+            "name": "Share of Net Sales",
+            "expression": "DIVIDE ( [Net Sales], CALCULATE ( [Net Sales], ALLSELECTED () ) )",
+            "formatString": "0.0%",
+            "displayFolder": "Sales"
+          },
+          {
+            "name": "Customers",
+            "expression": "CALCULATE ( DISTINCTCOUNT ( fact_sales[customer_key] ), fact_sales[line_type] = \"sale\", fact_sales[customer_key] <> \"GUEST\" )",
+            "formatString": "#,0",
+            "displayFolder": "Customers"
+          },
+          {
+            "name": "Repeat Customers",
+            "expression": "COUNTROWS ( FILTER ( VALUES ( fact_sales[customer_key] ), fact_sales[customer_key] <> \"GUEST\" && [Orders] > 1 ) )",
+            "formatString": "#,0",
+            "displayFolder": "Customers"
+          },
+          {
+            "name": "Repeat Customer Rate",
+            "expression": "DIVIDE ( [Repeat Customers], [Customers] )",
+            "formatString": "0.0%",
+            "displayFolder": "Customers"
+          },
+          {
+            "name": "Sales per Customer",
+            "expression": "DIVIDE ( CALCULATE ( [Net Sales], fact_sales[customer_key] <> \"GUEST\" ), [Customers] )",
+            "formatString": "£#,0.00",
+            "displayFolder": "Customers"
+          },
+          {
+            "name": "Guest Sales Share",
+            "expression": "DIVIDE ( CALCULATE ( [Net Sales], fact_sales[customer_key] = \"GUEST\" ), [Net Sales] )",
+            "formatString": "0.0%",
+            "displayFolder": "Customers"
+          },
+          {
+            "name": "Products Sold",
+            "expression": "CALCULATE ( DISTINCTCOUNT ( fact_sales[stock_code] ), fact_sales[line_type] = \"sale\" )",
+            "formatString": "#,0",
+            "displayFolder": "Products"
+          },
+          {
+            "name": "Product Rank",
+            "expression": "IF ( HASONEVALUE ( dim_product[product_name] ), RANKX ( ALLSELECTED ( dim_product[product_name] ), [Net Sales] ) )",
+            "formatString": "0",
+            "displayFolder": "Products"
+          },
+          {
+            "name": "Units Written Off",
+            "expression": "CALCULATE ( -SUM ( fact_sales[quantity] ), fact_sales[line_type] = \"stock_adjustment\", fact_sales[is_bulk_outlier] = FALSE () )",
+            "formatString": "#,0",
+            "displayFolder": "Inventory"
+          }
+        ]
+      },
+      {
+        "name": "dim_date",
+        "columns": [
+          {
+            "name": "date",
+            "dataType": "dateTime",
+            "sourceColumn": "date",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd",
+            "isKey": true
+          },
+          {
+            "name": "year",
+            "dataType": "int64",
+            "sourceColumn": "year",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "quarter",
+            "dataType": "string",
+            "sourceColumn": "quarter",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "month_no",
+            "dataType": "int64",
+            "sourceColumn": "month_no",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "month_name",
+            "dataType": "string",
+            "sourceColumn": "month_name",
+            "summarizeBy": "none",
+            "sortByColumn": "month_no"
+          },
+          {
+            "name": "month_start",
+            "dataType": "dateTime",
+            "sourceColumn": "month_start",
+            "summarizeBy": "none",
+            "formatString": "mmm yyyy"
+          },
+          {
+            "name": "year_month",
+            "dataType": "string",
+            "sourceColumn": "year_month",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "weekday_no",
+            "dataType": "int64",
+            "sourceColumn": "weekday_no",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "weekday",
+            "dataType": "string",
+            "sourceColumn": "weekday",
+            "summarizeBy": "none",
+            "sortByColumn": "weekday_no"
+          },
+          {
+            "name": "period",
+            "dataType": "string",
+            "sourceColumn": "period",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "dim_date",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Csv.Document(File.Contents(DataFolder & \"\\dim_date.csv\"), [Delimiter = \",\", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),\n    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),\n    Typed = Table.TransformColumnTypes(Promoted, {{\"date\", type date}, {\"year\", Int64.Type}, {\"quarter\", type text}, {\"month_no\", Int64.Type}, {\"month_name\", type text}, {\"month_start\", type date}, {\"year_month\", type text}, {\"weekday_no\", Int64.Type}, {\"weekday\", type text}, {\"period\", type text}}, \"en-US\")\nin\n    Typed"
+            }
+          }
+        ],
+        "dataCategory": "Time"
+      },
+      {
+        "name": "dim_product",
+        "columns": [
+          {
+            "name": "stock_code",
+            "dataType": "string",
+            "sourceColumn": "stock_code",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "product_name",
+            "dataType": "string",
+            "sourceColumn": "product_name",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "product_type",
+            "dataType": "string",
+            "sourceColumn": "product_type",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "abc_class",
+            "dataType": "string",
+            "sourceColumn": "abc_class",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "price_band",
+            "dataType": "string",
+            "sourceColumn": "price_band",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "avg_unit_price",
+            "dataType": "double",
+            "sourceColumn": "avg_unit_price",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "dim_product",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Csv.Document(File.Contents(DataFolder & \"\\dim_product.csv\"), [Delimiter = \",\", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),\n    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),\n    Typed = Table.TransformColumnTypes(Promoted, {{\"stock_code\", type text}, {\"product_name\", type text}, {\"product_type\", type text}, {\"abc_class\", type text}, {\"price_band\", type text}, {\"avg_unit_price\", type number}}, \"en-US\")\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "dim_customer",
+        "columns": [
+          {
+            "name": "customer_key",
+            "dataType": "string",
+            "sourceColumn": "customer_key",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "home_country",
+            "dataType": "string",
+            "sourceColumn": "home_country",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "first_order_month",
+            "dataType": "dateTime",
+            "sourceColumn": "first_order_month",
+            "summarizeBy": "none",
+            "formatString": "mmm yyyy"
+          },
+          {
+            "name": "orders",
+            "dataType": "int64",
+            "sourceColumn": "orders",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "decile",
+            "dataType": "int64",
+            "sourceColumn": "decile",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "value_segment",
+            "dataType": "string",
+            "sourceColumn": "value_segment",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "buyer_type",
+            "dataType": "string",
+            "sourceColumn": "buyer_type",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "dim_customer",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Csv.Document(File.Contents(DataFolder & \"\\dim_customer.csv\"), [Delimiter = \",\", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),\n    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),\n    Typed = Table.TransformColumnTypes(Promoted, {{\"customer_key\", type text}, {\"home_country\", type text}, {\"first_order_month\", type date}, {\"orders\", Int64.Type}, {\"decile\", Int64.Type}, {\"value_segment\", type text}, {\"buyer_type\", type text}}, \"en-US\")\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "dim_geography",
+        "columns": [
+          {
+            "name": "country",
+            "dataType": "string",
+            "sourceColumn": "country",
+            "summarizeBy": "none",
+            "dataCategory": "Country"
+          },
+          {
+            "name": "region",
+            "dataType": "string",
+            "sourceColumn": "region",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "dim_geography",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Csv.Document(File.Contents(DataFolder & \"\\dim_geography.csv\"), [Delimiter = \",\", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),\n    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),\n    Typed = Table.TransformColumnTypes(Promoted, {{\"country\", type text}, {\"region\", type text}}, \"en-US\")\nin\n    Typed"
+            }
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "name": "63e23129-4ebe-54f2-bf4e-8826b5d44383",
+        "fromTable": "fact_sales",
+        "fromColumn": "date",
+        "toTable": "dim_date",
+        "toColumn": "date"
+      },
+      {
+        "name": "73372603-46cc-5320-b038-c51d54f18a1a",
+        "fromTable": "fact_sales",
+        "fromColumn": "stock_code",
+        "toTable": "dim_product",
+        "toColumn": "stock_code"
+      },
+      {
+        "name": "978824b6-de2c-545f-9dd2-73a0fab880b8",
+        "fromTable": "fact_sales",
+        "fromColumn": "customer_key",
+        "toTable": "dim_customer",
+        "toColumn": "customer_key"
+      },
+      {
+        "name": "b9481454-d5dd-5be8-ad4d-0dd7746de9b5",
+        "fromTable": "fact_sales",
+        "fromColumn": "country",
+        "toTable": "dim_geography",
+        "toColumn": "country"
+      }
+    ],
+    "expressions": [
+      {
+        "name": "DataFolder",
+        "kind": "m",
+        "expression": "\"C:\\\\Users\\\\HP\\\\OneDrive\\\\Desktop\\\\data-analyst-portfolio\\\\projects\\\\01-retail-business-intelligence\\\\data\\\\processed\\\\powerbi\" meta [IsParameterQuery = true, Type = \"Text\", IsParameterQueryRequired = true]"
+      }
+    ],
+    "annotations": [
+      {
+        "name": "PBI_QueryOrder",
+        "value": "[\"DataFolder\", \"fact_sales\", \"dim_date\", \"dim_product\", \"dim_customer\", \"dim_geography\"]"
+      },
+      {
+        "name": "__PBI_TimeIntelligenceEnabled",
+        "value": "0"
+      }
+    ]
+  }
+}

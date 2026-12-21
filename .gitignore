@@ -1,0 +1,14 @@
+# raw and processed data are reproducible from the public source (see data/README.md)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+.env
+~$*.xlsx
+# Power BI local files
+**/.pbi/localSettings.json
+**/.pbi/cache.abf

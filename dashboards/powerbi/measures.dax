@@ -1,0 +1,79 @@
+-- Sales
+Gross Sales =
+    CALCULATE ( SUM ( fact_sales[line_revenue] ), fact_sales[line_type] = "sale" )
+
+-- Sales
+Returns =
+    CALCULATE ( -SUM ( fact_sales[line_revenue] ), fact_sales[line_type] = "return" )
+
+-- Sales
+Net Sales =
+    [Gross Sales] - [Returns]
+
+-- Sales
+Return Rate =
+    DIVIDE ( [Returns], [Gross Sales] )
+
+-- Sales
+Orders =
+    CALCULATE ( DISTINCTCOUNT ( fact_sales[invoice] ), fact_sales[line_type] = "sale" )
+
+-- Sales
+Avg Order Value =
+    DIVIDE ( [Gross Sales], [Orders] )
+
+-- Sales
+Units Sold =
+    CALCULATE ( SUM ( fact_sales[quantity] ), fact_sales[line_type] = "sale" )
+
+-- Time intelligence
+Net Sales LY =
+    CALCULATE ( [Net Sales], SAMEPERIODLASTYEAR ( dim_date[date] ) )
+
+-- Time intelligence
+Net Sales YoY % =
+    DIVIDE ( [Net Sales] - [Net Sales LY], [Net Sales LY] )
+
+-- Time intelligence
+Net Sales YTD =
+    TOTALYTD ( [Net Sales], dim_date[date] )
+
+-- Time intelligence
+Net Sales 3M Rolling Avg =
+    VAR d = DATESINPERIOD ( dim_date[date], MAX ( dim_date[date] ), -3, MONTH ) RETURN CALCULATE ( [Net Sales], d ) / 3
+
+-- Sales
+Share of Net Sales =
+    DIVIDE ( [Net Sales], CALCULATE ( [Net Sales], ALLSELECTED () ) )
+
+-- Customers
+Customers =
+    CALCULATE ( DISTINCTCOUNT ( fact_sales[customer_key] ), fact_sales[line_type] = "sale", fact_sales[customer_key] <> "GUEST" )
+
+-- Customers
+Repeat Customers =
+    COUNTROWS ( FILTER ( VALUES ( fact_sales[customer_key] ), fact_sales[customer_key] <> "GUEST" && [Orders] > 1 ) )
+
+-- Customers
+Repeat Customer Rate =
+    DIVIDE ( [Repeat Customers], [Customers] )
+
+-- Customers
+Sales per Customer =
+    DIVIDE ( CALCULATE ( [Net Sales], fact_sales[customer_key] <> "GUEST" ), [Customers] )
+
+-- Customers
+Guest Sales Share =
+    DIVIDE ( CALCULATE ( [Net Sales], fact_sales[customer_key] = "GUEST" ), [Net Sales] )
+
+-- Products
+Products Sold =
+    CALCULATE ( DISTINCTCOUNT ( fact_sales[stock_code] ), fact_sales[line_type] = "sale" )
+
+-- Products
+Product Rank =
+    IF ( HASONEVALUE ( dim_product[product_name] ), RANKX ( ALLSELECTED ( dim_product[product_name] ), [Net Sales] ) )
+
+-- Inventory
+Units Written Off =
+    CALCULATE ( -SUM ( fact_sales[quantity] ), fact_sales[line_type] = "stock_adjustment", fact_sales[is_bulk_outlier] = FALSE () )

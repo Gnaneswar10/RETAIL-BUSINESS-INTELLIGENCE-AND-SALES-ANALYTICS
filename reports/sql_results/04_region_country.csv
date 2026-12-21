@@ -1,0 +1,44 @@
+revenue_rank,region,country,net_sales,share_pct,orders,customers,avg_order_value,return_rate_pct
+1,United Kingdom,United Kingdom,16167773.06,85.43,36184,5357,446.82,3.76
+2,European Union,EIRE,603116.61,3.19,581,3,1038.07,3.26
+3,European Union,Netherlands,546095.43,2.89,216,22,2528.22,0.67
+4,European Union,Germany,374573.51,1.98,753,107,497.44,2.27
+5,European Union,France,293431.2,1.55,598,93,490.69,5.68
+6,Rest of World,Australia,166282.15,0.88,89,15,1868.34,0.9
+7,Other Europe,Switzerland,92918.06,0.49,85,22,1093.15,1.18
+8,European Union,Spain,84811.56,0.45,144,38,588.97,13.25
+9,European Union,Sweden,84345.17,0.45,99,19,851.97,2.29
+10,European Union,Denmark,63355.59,0.33,42,12,1508.47,6.03
+11,European Union,Belgium,56598.89,0.3,143,29,395.8,0.69
+12,European Union,Portugal,46707.99,0.25,85,23,549.51,1.33
+13,Other Europe,Channel Islands,41841.81,0.22,54,13,774.85,4.97
+14,Rest of World,Japan,39746.77,0.21,33,10,1204.45,7.62
+15,Other Europe,Norway,38413.68,0.2,39,12,984.97,0.42
+16,European Union,Italy,28226.8,0.15,59,17,478.42,2.46
+17,European Union,Finland,25089.66,0.13,54,13,464.62,0.36
+18,European Union,Cyprus,23987.56,0.13,35,11,685.36,2.03
+19,European Union,Austria,20071.6,0.11,40,13,501.79,1.11
+20,European Union,Greece,18660.49,0.1,18,5,1036.69,0.27
+21,Rest of World,Hong Kong,13655.5,0.07,9,0,1517.28,0.08
+22,Rest of World,Singapore,13158.16,0.07,8,1,1644.77,0.0
+23,Rest of World,Israel,11101.37,0.06,10,4,1110.14,2.01
+24,Unspecified,Unspecified,10905.16,0.06,24,6,454.38,0.2
+25,European Union,Poland,9839.93,0.05,28,6,351.43,3.67
+26,Rest of World,United Arab Emirates,9628.15,0.05,12,4,802.35,6.28
+27,Rest of World,USA,5839.69,0.03,16,8,364.98,26.27
+28,Other Europe,Iceland,4921.53,0.03,8,1,615.19,0.0
+29,European Union,Lithuania,4892.68,0.03,6,1,815.45,0.0
+30,European Union,Malta,4667.22,0.02,7,2,666.75,1.89
+31,Rest of World,Canada,4332.1,0.02,7,5,618.87,0.0
+32,Rest of World,RSA,3369.03,0.02,3,2,1123.01,0.0
+33,Rest of World,Thailand,3070.54,0.02,2,1,1535.27,0.0
+34,Rest of World,Bahrain,2861.55,0.02,10,2,286.16,7.98
+35,Rest of World,Lebanon,1905.58,0.01,2,1,952.79,0.0
+36,Rest of World,Brazil,1411.87,0.01,2,2,705.93,0.0
+37,Rest of World,Bermuda,1253.14,0.01,1,0,1253.14,0.0
+38,European Union,European Community,1150.75,0.01,3,1,383.58,0.73
+39,Rest of World,Korea,949.82,0.01,2,2,474.91,15.08
+40,European Union,Czech Republic,671.72,0.0,2,1,335.86,14.62
+41,Rest of World,West Indies,536.41,0.0,1,1,536.41,0.0
+42,Rest of World,Saudi Arabia,131.17,0.0,1,1,131.17,10.11
+43,Rest of World,Nigeria,-34.48,-0.0,1,1,-34.48,130.63

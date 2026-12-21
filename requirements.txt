@@ -1,0 +1,12 @@
+pandas>=2.2
+pyarrow>=15
+openpyxl>=3.1
+matplotlib>=3.8
+pytest>=8
+# Windows-only extras: Excel workbook build and Power BI model validation
+pywin32>=306; sys_platform == "win32"
+pythonnet>=3.0; sys_platform == "win32"
+# notebook execution
+nbformat>=5.9
+nbclient>=0.10
+ipykernel>=6.29

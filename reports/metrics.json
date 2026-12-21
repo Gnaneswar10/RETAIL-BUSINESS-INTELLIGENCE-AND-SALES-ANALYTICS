@@ -1,0 +1,32 @@
+{
+  "kpis": {
+    "gross_sales": 19642692.15,
+    "returns_value": 716425.97,
+    "net_sales": 18926266.18,
+    "return_rate_pct": 3.65,
+    "orders": 39516.0,
+    "avg_order_value": 497.08,
+    "units_sold": 11187774.0,
+    "registered_customers": 5852.0,
+    "countries": 43.0,
+    "products": 4721.0
+  },
+  "period_net_sales": {
+    "P1_Dec09_Nov10": 9155346.47,
+    "P2_Dec10_Nov11": 9330523.44,
+    "yoy_growth_pct": 1.91
+  },
+  "sep_nov_share_of_P2_pct": 37.5,
+  "uk_share_pct": 85.43,
+  "international_net_sales": 2758493.12,
+  "top_decile_customer_share_pct": 63.3,
+  "bottom_half_customer_share_pct": 6.4,
+  "repeat_customer_rate_pct": 72.4,
+  "guest_share_of_net_sales_pct": 13.6,
+  "abc_A_products": 1037,
+  "abc_A_share_of_products_pct": 22.1,
+  "orders_over_1k_share_of_orders_pct": 8.6,
+  "orders_over_1k_share_of_sales_pct": 44.3,
+  "writeoff_units_total": 569038,
+  "writeoff_est_value_total": 1027926.01
+}
