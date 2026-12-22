@@ -21,7 +21,7 @@ most, where value leaks out (returns, write-offs), and what to do next. The anal
    returning customers.
 3. **Python EDA** (`scripts/eda.py`, notebook): charts, cross-checks of SQL against pandas.
 4. **Excel workbook**: formula-driven KPI dashboard, 4 PivotTables with a slicer, Power Query summary.
-5. **Power BI**: star schema, 20 DAX measures, 4 report pages; measures verified against SQL to the penny
+5. **Power BI**: star schema, 24 DAX measures, 4 report pages; measures verified against SQL to the penny
    (`reports/powerbi_validation.md`).
 
 ## 3. Headline KPIs (1 Dec 2009 to 9 Dec 2011)
